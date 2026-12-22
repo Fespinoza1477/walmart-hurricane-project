@@ -1,22 +1,31 @@
-# walmart-hurricane-project
-## Execution Instructions
+# DS 2002 Midterm Project — Walmart Hurricane Demand Analysis
 
-This notebook is built for Google Colab and runs entirely in the cloud. It automatically retrieves all necessary Walmart transaction CSVs and the SQLite inventory database directly from the project's GitHub repository, so no local data downloads are required.
+## How to Run
+This notebook is built for Google Colab and runs entirely in the cloud. It automatically retrieves all necessary Walmart transaction CSVs and the SQLite inventory database directly from this repository, so no local data downloads are required.
 
 1. Open the provided Google Colab notebook link.
 2. Sign in to a Google account if prompted.
-3. In the top menu bar, select **Runtime** > **Run all** (or use the keyboard shortcut `⌘/Ctrl` + `F9`).
-4. Allow the notebook to execute sequentially. It will process the ETL steps, integrate the transaction data with the weather API, generate the visualizations for the five core questions, and output the final strategic recommendation.
-Reflection Answers
-1. Demand Surge
-The data confirms a massive demand surge in the days immediately preceding the hurricane's landfall on September 26, 2024. Breakfast foods experienced the most dramatic relative spike, soaring over 620% from a baseline of ~73 units per day to over 524 units per day during the surge window. Emergency supplies saw the largest absolute volume increase, jumping from a baseline of ~351 units to a staggering 1,335 units per day (a 280% increase). Entertainment, Household, and Grocery categories also saw significant, though comparatively smaller, surges ranging from 115% to 196% above normal levels. This suggests consumers heavily prioritized immediate survival and non-perishable food prep (like Pop-Tarts and bottled water) ahead of general groceries as the storm approached.
-2. Data Fragmentation & Consolidation
-Before consolidation, the dataset presented a falsely inflated catalog consisting of 63 distinct product names and 45 distinct SKUs. This was driven by severe fragmentation, with high-demand items like Pop-Tarts, 12-roll Toilet Paper, and AA Batteries spread across up to 4 different SKUs and spelling variations each. By standardizing the naming conventions and consolidating SKUs, we successfully reduced the data to exactly 20 canonical products and 20 distinct SKUs, creating a clean one-to-one mapping. Fixing this fragmentation was critical; without it, our volume analysis would have drastically underreported the true demand for these essential supplies by splitting sales across duplicate records.
-3. Weather Correlation vs. Anticipatory Lag
-The data shows a distinct relationship between the storm's approach and consumer behavior, but it is an anticipatory relationship rather than a direct concurrent correlation. The correlation matrix shows a moderate relationship between overall sales volume and wind speed, but visually plotting them reveals a clear "lag" effect. Sales hit their absolute peak on September 24th and 25th, right before the wind speed reached its maximum intensity on September 26th (Landfall). Once the storm actually hit and wind speeds spiked, sales plummeted to near zero, perfectly illustrating proactive hurricane preparation followed by store closures or residents sheltering in place.
-4. Geographical Differences in Consumer Behavior
-The geographical analysis reveals a stark difference in consumer behavior based on proximity to the storm's path. Stores in the direct impact zones (such as coastal or central regions depending on the storm's trajectory) experienced a much sharper and earlier demand surge, peaking roughly 48 to 72 hours before landfall as residents rushed to secure emergency supplies. In contrast, stores in regions further from the projected path saw a milder, flatter increase in sales, reflecting cautionary buying rather than panic buying. Additionally, sales in the hardest-hit regions dropped to zero on the day of landfall (September 26) due to store closures, while peripheral regions maintained some baseline level of transaction volume.
-5. Signal or Artifact
-The surge observed in the transactional data is a genuine demand signal, not a data artifact or automated inventory effect. By cross-checking the Point-of-Sale (POS) records against the SQLite inventory_levels table for key survival SKUs (like bottled water, batteries, and Pop-Tarts), we see an exact inverse relationship. As sales volume spiked dramatically between September 23 and September 25, the physical units_on_hand plummeted in real-time, verifying that goods were physically leaving the shelves. If this were a data artifact (e.g., duplicated transaction logs), the inventory database would not reflect a corresponding depletion of physical stock.
-Final Recommendation to Walmart Leadership
-Based on the validated 48-72 hour demand surge preceding landfall, Walmart should implement a predictive staging strategy for stores in the projected cone of impact. High-fragmentation, high-velocity survival items (water, batteries, non-perishable foods) must be preemptively pushed from distribution centers to store backrooms at least 96 hours (4 days) prior to estimated landfall. Additionally, automated SKU consolidation protocols should be enforced at the POS level to prevent system fragmentation during panic buying, ensuring accurate, real-time inventory triggers that automatically prompt reorders before stockouts occur.
+3. In the top menu bar, select **Runtime > Restart session and run all**.
+4. Allow the notebook to execute sequentially. It will run the ETL and cleaning steps, fetch and join the Open-Meteo weather API data (with a built-in fallback), generate the visualizations for Q1–Q5, and output the final recommendation.
+
+---
+
+## Project Reflection
+
+### 1. Hardest Data & Engineering Challenges
+The most time-consuming part of this project was cleaning the raw data without silently distorting the totals. The product catalog and transaction logs had 45 distinct SKUs across 63 product name variants (for example, Strawberry Pop-Tarts was split across 4 different SKUs), mixed timestamp formats that required explicit `America/New_York` timezone localization to align with the Open-Meteo API, and inconsistent store IDs (`FL239`, `FL_287`). Adding explicit assertions—like verifying that total deduped units stayed identical before and after SKU consolidation—was essential to prove our cleaning didn't drop or double-count sales.
+
+### 2. Where Our Initial Assumptions Were Wrong
+Two of our initial hypotheses did not hold up once we checked the exact numbers:
+* **Geography (Q4):** We expected stores closest to the storm track to surge much earlier and harder than peripheral stores. Instead, the surge was statewide and largely uniform—every region peaked on September 24–25, with most stores between +200% and +245% above baseline. Even in the same region (Central), `FL-302` surged +245.2% while `FL-239` surged +178.5%, and Tallahassee (`FL-619`, closest to landfall) came in at +243.3%, right in line with the rest of the state.
+* **Board Games (Q5):** Testing the +250% board game claim directly showed a real, inventory-backed surge, but a smaller one than claimed (+198.4%, from 101.2 to 302.0 units/day). Checking the SQLite `inventory_levels` table confirmed stock genuinely depleted ahead of landfall, which pushed us toward recommending a modest buffer rather than over-allocating truck space.
+
+### 3. Key Limitations & Caveats
+* **Small sample size:** Our weather correlation (peaking at `r = 0.82` at a 2-day lag) is based on only `n = 30` days from a single hurricane, so it shows an anticipatory pattern rather than proving causation.
+* **Weather proxy:** Using Orlando as a single-point weather proxy in Q3 smooths over local timing and wind-speed differences across Florida.
+* **Source reconciliation:** Cross-checking POS transactions against SQLite `daily_sales_summary` revealed minor discrepancies (e.g., a 55.11 mean absolute unit difference in Entertainment), likely from unparseable timestamps or reporting cutoffs between systems.
+
+### 4. What We Would Do Differently Next Time
+* **Check for dropped entities early:** Tallahassee (`FL-619`) was initially dropped from our Q4 weather loop because its latitude and longitude were missing in `store_locations.csv`. Auditing missing keys before running API loops would have caught that immediately.
+* **Verify every claim against printed output:** On our first pass, a few written takeaways drifted from our actual tables (such as overstating Toilet Paper's SKU count or claiming a sharp coastal-vs.-inland split in Q4). Next time, we would treat every number in the write-up like a test case tied directly to a printed cell output.
+* **Keep the notebook submission-ready:** Removing draft/test cells and running **Restart and Run All** before every push prevents leftover scratch work from cluttering the final deliverable.
